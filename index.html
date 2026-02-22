@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>משחק המלבנים</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI', Tahoma, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: #fff;
+  color: #222;
+  user-select: none;
+}
+
+h1 {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+  letter-spacing: 2px;
+}
+
+/* Settings bar */
+#settings {
+  display: flex;
+  gap: 1.2rem;
+  align-items: center;
+  margin-bottom: 0.8rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+#settings label {
+  font-size: 0.95rem;
+  color: #555;
+}
+
+#settings select {
+  font-size: 1rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid #555;
+  background: #eee;
+  color: #222;
+  cursor: pointer;
+}
+
+#settings .setting-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#turn-indicator {
+  font-size: 1.5rem;
+  font-weight: bold;
+  padding: 0.4rem 2rem;
+  border-radius: 8px;
+  margin-bottom: 0.5rem;
+  transition: background 0.3s;
+}
+
+#mode-display {
+  font-size: 0.95rem;
+  color: #666;
+  margin-bottom: 0.8rem;
+}
+
+#turn-indicator.blue {
+  background: #4488ff;
+  color: #fff;
+}
+
+#turn-indicator.red {
+  background: #ff4444;
+  color: #fff;
+}
+
+#grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+  width: min(90vw, 480px);
+  height: min(90vw, 480px);
+  background: #333;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.cell {
+  background: #aaa;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(0.65rem, 2.5vw, 0.95rem);
+  font-weight: bold;
+  color: #555;
+}
+
+.cell:hover:not(.revealed) {
+  background: #bbb;
+  transform: scale(1.05);
+  z-index: 1;
+}
+
+.cell.revealed.blue {
+  background: #4488ff;
+  cursor: default;
+  color: rgba(255,255,255,0.7);
+}
+
+.cell.revealed.red {
+  background: #ff4444;
+  cursor: default;
+  color: rgba(255,255,255,0.7);
+}
+
+.cell.revealed.empty {
+  background: #e0e0e0;
+  cursor: default;
+  color: #bbb;
+}
+
+.cell.win-cell {
+  animation: pulse 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.4); }
+}
+
+#footer {
+  margin-top: 1.2rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+#new-game-btn {
+  font-size: 1.1rem;
+  padding: 0.5rem 1.5rem;
+  border: none;
+  border-radius: 8px;
+  background: #e0e0e0;
+  color: #222;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background 0.2s;
+}
+
+#new-game-btn:hover {
+  background: #ccc;
+}
+
+#score {
+  font-size: 1.1rem;
+  direction: ltr;
+}
+
+#score .blue-score { color: #4488ff; font-weight: bold; }
+#score .red-score { color: #ff4444; font-weight: bold; }
+
+/* Win overlay */
+#overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+}
+
+#overlay.show {
+  display: flex;
+}
+
+#win-banner {
+  background: #f5f5f5;
+  padding: 2.5rem 3.5rem;
+  border-radius: 16px;
+  text-align: center;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+
+#win-banner h2 {
+  font-size: 2rem;
+  margin-bottom: 1rem;
+}
+
+#win-banner h2.blue { color: #4488ff; }
+#win-banner h2.red { color: #ff4444; }
+
+#win-banner button, #win-banner button:hover { color: #fff; }
+
+#win-banner button {
+  font-size: 1.2rem;
+  padding: 0.6rem 2rem;
+  border: none;
+  border-radius: 8px;
+  background: #4488ff;
+  color: #fff;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background 0.2s;
+}
+
+#win-banner button:hover {
+  background: #3366cc;
+}
+</style>
+</head>
+<body>
+
+<h1>משחק המלבנים</h1>
+
+<div id="settings">
+  <div class="setting-group">
+    <label for="mode-select">סוג משחק:</label>
+    <select id="mode-select">
+      <option value="perimeter">היקף</option>
+      <option value="area">שטח</option>
+    </select>
+  </div>
+  <div class="setting-group">
+    <label for="value-select">ערך:</label>
+    <select id="value-select"></select>
+  </div>
+  <div class="setting-group">
+    <label for="show-dims">הצג מלבנים:</label>
+    <select id="show-dims">
+      <option value="yes">כן</option>
+      <option value="no">לא</option>
+    </select>
+  </div>
+</div>
+
+<div id="turn-indicator" class="blue">תור כחול</div>
+<div id="mode-display"></div>
+<div id="grid"></div>
+<div id="footer">
+  <button id="new-game-btn">משחק חדש</button>
+  <div id="score">
+    <span class="blue-score">כחול: 0</span> &mdash; <span class="red-score">אדום: 0</span>
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="win-banner">
+    <h2 id="win-text"></h2>
+    <button id="overlay-new-game">משחק חדש</button>
+  </div>
+</div>
+
+<script>
+const GRID_SIZE = 8;
+
+// All possible rectangle dimensions [w, h] that fit in 8x8
+// For perimeter P: w+h = P/2, with w>=1, h>=1, w<=8, h<=8
+// For area A: w*h = A, with w>=1, h>=1, w<=8, h<=8
+function getDimsForPerimeter(p) {
+  const half = p / 2; // w + h = half
+  const dims = [];
+  for (let w = 1; w <= Math.min(half - 1, GRID_SIZE); w++) {
+    const h = half - w;
+    if (h >= 1 && h <= GRID_SIZE) {
+      dims.push([w, h]);
+    }
+  }
+  return dims;
+}
+
+function getDimsForArea(a) {
+  const dims = [];
+  for (let w = 1; w <= GRID_SIZE; w++) {
+    if (a % w === 0) {
+      const h = a / w;
+      if (h >= 1 && h <= GRID_SIZE) {
+        dims.push([w, h]);
+      }
+    }
+  }
+  return dims;
+}
+
+// Valid perimeter values (even, >= 4, dimensions fit in 8x8)
+function getValidPerimeters() {
+  const valid = [];
+  for (let p = 4; p <= 32; p += 2) {
+    if (getDimsForPerimeter(p).length > 0) valid.push(p);
+  }
+  return valid;
+}
+
+// Valid area values (at least one w*h=A fits in 8x8)
+function getValidAreas() {
+  const valid = [];
+  for (let a = 1; a <= 64; a++) {
+    if (getDimsForArea(a).length > 0) valid.push(a);
+  }
+  return valid;
+}
+
+let board, revealed, blueRect, redRect, currentTurn, gameOver;
+let currentMode = 'perimeter';
+let currentValue = 14;
+let currentDims = [];
+let scores = { blue: 0, red: 0 };
+
+const gridEl = document.getElementById('grid');
+const turnEl = document.getElementById('turn-indicator');
+const overlayEl = document.getElementById('overlay');
+const winTextEl = document.getElementById('win-text');
+const modeSelectEl = document.getElementById('mode-select');
+const valueSelectEl = document.getElementById('value-select');
+const modeDisplayEl = document.getElementById('mode-display');
+const showDimsEl = document.getElementById('show-dims');
+
+function randInt(max) {
+  return Math.floor(Math.random() * max);
+}
+
+function populateValueSelect() {
+  const values = currentMode === 'perimeter' ? getValidPerimeters() : getValidAreas();
+  valueSelectEl.innerHTML = '';
+  values.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    valueSelectEl.appendChild(opt);
+  });
+  // Pick a sensible default
+  if (currentMode === 'perimeter') {
+    valueSelectEl.value = values.includes(14) ? 14 : values[Math.floor(values.length / 2)];
+  } else {
+    valueSelectEl.value = values.includes(12) ? 12 : values[Math.floor(values.length / 2)];
+  }
+  currentValue = parseInt(valueSelectEl.value);
+  updateDims();
+}
+
+function updateDims() {
+  currentDims = currentMode === 'perimeter'
+    ? getDimsForPerimeter(currentValue)
+    : getDimsForArea(currentValue);
+}
+
+function updateModeDisplay() {
+  const modeHeb = currentMode === 'perimeter' ? 'היקף' : 'שטח';
+  if (showDimsEl.value === 'yes') {
+    const dimsStr = currentDims.map(([w,h]) => w + '×' + h).join(' , ');
+    modeDisplayEl.textContent = modeHeb + ' = ' + currentValue + '  |  מלבנים אפשריים: ' + dimsStr;
+  } else {
+    modeDisplayEl.textContent = modeHeb + ' = ' + currentValue;
+  }
+}
+
+function pickRect() {
+  const [w, h] = currentDims[randInt(currentDims.length)];
+  const r = randInt(GRID_SIZE - h + 1);
+  const c = randInt(GRID_SIZE - w + 1);
+  return { r, c, w, h };
+}
+
+function overlaps(a, b) {
+  return !(a.c + a.w <= b.c || b.c + b.w <= a.c || a.r + a.h <= b.r || b.r + b.h <= a.r);
+}
+
+function initGame() {
+  updateDims();
+  updateModeDisplay();
+
+  blueRect = pickRect();
+  let attempts = 0;
+  do {
+    redRect = pickRect();
+    attempts++;
+  } while (overlaps(blueRect, redRect) && attempts < 1000);
+
+  board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill('empty'));
+  revealed = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+
+  for (let r = blueRect.r; r < blueRect.r + blueRect.h; r++)
+    for (let c = blueRect.c; c < blueRect.c + blueRect.w; c++)
+      board[r][c] = 'blue';
+
+  for (let r = redRect.r; r < redRect.r + redRect.h; r++)
+    for (let c = redRect.c; c < redRect.c + redRect.w; c++)
+      board[r][c] = 'red';
+
+  currentTurn = 'blue';
+  gameOver = false;
+
+  renderGrid();
+  updateTurnIndicator();
+  overlayEl.classList.remove('show');
+}
+
+function renderGrid() {
+  gridEl.innerHTML = '';
+  let num = 1;
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.textContent = num;
+      if (revealed[r][c]) {
+        cell.classList.add('revealed', board[r][c]);
+      }
+      cell.addEventListener('click', () => handleClick(r, c));
+      gridEl.appendChild(cell);
+      num++;
+    }
+  }
+}
+
+function updateTurnIndicator() {
+  if (gameOver) return;
+  turnEl.className = currentTurn;
+  turnEl.textContent = currentTurn === 'blue' ? 'תור כחול' : 'תור אדום';
+}
+
+function updateScoreDisplay() {
+  document.querySelector('.blue-score').textContent = 'כחול: ' + scores.blue;
+  document.querySelector('.red-score').textContent = 'אדום: ' + scores.red;
+}
+
+function getCellEl(r, c) {
+  return gridEl.children[r * GRID_SIZE + c];
+}
+
+function handleClick(r, c) {
+  if (gameOver || revealed[r][c]) return;
+
+  revealed[r][c] = true;
+  const cellEl = getCellEl(r, c);
+  cellEl.classList.add('revealed', board[r][c]);
+
+  const winner = checkWin();
+  if (winner) {
+    gameOver = true;
+    scores[winner]++;
+    updateScoreDisplay();
+    highlightWinRect(winner);
+    showWinBanner(winner);
+    return;
+  }
+
+  currentTurn = currentTurn === 'blue' ? 'red' : 'blue';
+  updateTurnIndicator();
+}
+
+function checkWin() {
+  let blueAll = true;
+  for (let r = blueRect.r; r < blueRect.r + blueRect.h; r++)
+    for (let c = blueRect.c; c < blueRect.c + blueRect.w; c++)
+      if (!revealed[r][c]) blueAll = false;
+  if (blueAll) return 'blue';
+
+  let redAll = true;
+  for (let r = redRect.r; r < redRect.r + redRect.h; r++)
+    for (let c = redRect.c; c < redRect.c + redRect.w; c++)
+      if (!revealed[r][c]) redAll = false;
+  if (redAll) return 'red';
+
+  return null;
+}
+
+function highlightWinRect(winner) {
+  const rect = winner === 'blue' ? blueRect : redRect;
+  for (let r = rect.r; r < rect.r + rect.h; r++)
+    for (let c = rect.c; c < rect.c + rect.w; c++)
+      getCellEl(r, c).classList.add('win-cell');
+}
+
+function showWinBanner(winner) {
+  const name = winner === 'blue' ? 'כחול' : 'אדום';
+  winTextEl.textContent = name + ' ניצח!';
+  winTextEl.className = winner;
+  turnEl.textContent = name + ' ניצח!';
+  turnEl.className = winner;
+  overlayEl.classList.add('show');
+}
+
+// Event listeners
+modeSelectEl.addEventListener('change', () => {
+  currentMode = modeSelectEl.value;
+  populateValueSelect();
+  initGame();
+});
+
+valueSelectEl.addEventListener('change', () => {
+  currentValue = parseInt(valueSelectEl.value);
+  initGame();
+});
+
+showDimsEl.addEventListener('change', updateModeDisplay);
+
+document.getElementById('new-game-btn').addEventListener('click', initGame);
+document.getElementById('overlay-new-game').addEventListener('click', initGame);
+
+// Init
+populateValueSelect();
+initGame();
+</script>
+</body>
+</html>
